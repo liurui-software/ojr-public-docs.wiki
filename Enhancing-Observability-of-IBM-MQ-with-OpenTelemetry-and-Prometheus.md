@@ -106,3 +106,54 @@ INFO: New metric value: ibmmq.qmgr.metadata/default=1
 … …
 
 ```
+
+Now OJR IBM MQ Agent presents the IBM MQ metrics as Prometheus endpoint. This can be done by visiting "http://localhost:16543/metrics" to read those metrics. Below is a screenshot of a portion of the metrics:
+
+```script
+# HELP ibmmq_channel_buffers_received_total The number of buffers received by the channel
+# TYPE ibmmq_channel_buffers_received_total counter
+ibmmq_channel_buffers_received_total{channel="TO.SATURN",host_name="LRPC",ojr="ibmmq",queueManager="VENUS"} 2.0
+ibmmq_channel_buffers_received_total{channel="TO.SATURN",ojr="ibmmq",queueManager="SATURN"} 2.0
+# HELP ibmmq_channel_buffers_sent_total The number of buffers sent by the channel
+# TYPE ibmmq_channel_buffers_sent_total counter
+ibmmq_channel_buffers_sent_total{channel="TO.SATURN",host_name="LRPC",ojr="ibmmq",queueManager="VENUS"} 2.0
+ibmmq_channel_buffers_sent_total{channel="TO.SATURN",ojr="ibmmq",queueManager="SATURN"} 2.0
+# HELP ibmmq_channel_bytes_received_total The number of bytes received by the channel
+# TYPE ibmmq_channel_bytes_received_total counter
+ibmmq_channel_bytes_received_total{channel="TO.SATURN",host_name="LRPC",ojr="ibmmq",queueManager="VENUS"} 296.0
+ibmmq_channel_bytes_received_total{channel="TO.SATURN",ojr="ibmmq",queueManager="SATURN"} 296.0
+# HELP ibmmq_channel_bytes_sent_total The number of bytes sent by the channel
+# TYPE ibmmq_channel_bytes_sent_total counter
+ibmmq_channel_bytes_sent_total{channel="TO.SATURN",host_name="LRPC",ojr="ibmmq",queueManager="VENUS"} 296.0
+ibmmq_channel_bytes_sent_total{channel="TO.SATURN",ojr="ibmmq",queueManager="SATURN"} 296.0
+# HELP ibmmq_channel_indoubt_status The in-doubt status of the channel (0: No, 1: Yes)
+# TYPE ibmmq_channel_indoubt_status gauge
+ibmmq_channel_indoubt_status{channel="TO.SATURN",host_name="LRPC",ojr="ibmmq",queueManager="VENUS"} 0.0
+ibmmq_channel_indoubt_status{channel="TO.SATURN",ojr="ibmmq",queueManager="SATURN"} 0.0
+# HELP ibmmq_channel_status The status of the channel (0: Inactive, 1: Binding, 2: Quiescing, 3: Running, 4: Stopping, 5: Retrying, 6: Stopped, 7: Requesting, 8: Paused, 13: Initializing, 14: Switching)
+# TYPE ibmmq_channel_status gauge
+ibmmq_channel_status{channel="TO.SATURN",host_name="LRPC",ojr="ibmmq",queueManager="VENUS"} 3.0
+ibmmq_channel_status{channel="TO.SATURN",ojr="ibmmq",queueManager="SATURN"} 3.0
+# HELP ibmmq_channel_type The type of the channel (1: Sender, 2: Server, 3: Receiver, 4: Requester, 5: All, 6: Client connection, 7: Server connection, 8: Cluster receiver, 9: Cluster sender, 10: Telemetry channel, 11: AMQP)
+# TYPE ibmmq_channel_type gauge
+ibmmq_channel_type{channel="TO.SATURN",host_name="LRPC",ojr="ibmmq",queueManager="VENUS"} 1.0
+ibmmq_channel_type{channel="TO.SATURN",ojr="ibmmq",queueManager="SATURN"} 3.0
+… …
+```
+
+## Prometheus support
+
+So, we can access the new IBM MQ data source by adding the following to the Prometheus configuration file:
+
+```script
+scrape_configs:
+  - job_name: 'ibmmq'
+    scrape_interval: 60s
+    static_configs:
+      - targets: ['monitor-host:16543']
+```
+
+This way, we can use the Grafana Dashboard to browse IBM MQ metrics. Here is a snippet of the dashboard:
+
+- [Grafana dashboard](https://github.com/liurui-software/doc-resources/blob/main/ojr-ibmmq/grafana-dashboard-20241231.jpg?raw=true)
+
