@@ -141,6 +141,7 @@ ibmmq_channel_type{channel="TO.SATURN",ojr="ibmmq",queueManager="SATURN"} 3.0
 … …
 ```
 
+
 ## Prometheus support
 
 So, we can access the new IBM MQ data source by adding the following to the Prometheus configuration file:
@@ -157,3 +158,152 @@ This way, we can use the Grafana Dashboard to browse IBM MQ metrics. Here is a s
 
 - [Grafana dashboard](https://github.com/liurui-software/doc-resources/blob/main/ojr-ibmmq/grafana-dashboard-20241231.jpg?raw=true)
 
+The Grafana Dashboard can be configured by referring to the following example:
+
+- [Grafana dashboard configuration](https://github.com/liurui-software/ojr-public-docs/blob/main/ojr-ibmmq/ibmmq-grafana-dashboard-202401231.json?raw=true)
+
+
+## Supporting OpenTelemetry
+
+Below we look at the backend if OpenTelemetry is supported. There are many systems that support OpenTelemetry, Prometheus is only one of the backends and can only be used for metrics. if we modify the OJR IBM MQ configuration file config/config.yaml and change the value of the "otel.transport" key from "prometheus" to "prometheus+http", meaning that both Prometheus and "otlp/http" protocols are supported, then you can output OpenTelemetry data using the standard OTLP protocol as well as Prometheus protocol. The endpoint of "otlp/http" can be configured to use the local port 4318 by default, i.e. "http://localhost:4318". Please refer to OJR's online documentation for more information. Note that each MQ instance should be configured accordingly. Here is the entire configuration file:
+
+```script
+instances:
+  - queueManager: VENUS
+    isLocal: true
+    queuesMonitored: Q*
+ 
+    ## Data collector properties:
+    otel.poll.interval: 25
+    otel.callback.interval: 30
+    #otel.backend.url: http://localhost:4318
+    otel.transport: prometheus+http
+    prometheus.port: 16543
+ 
+  - queueManager: SATURN
+    isLocal: false
+    #user: liurui
+#password: xxxxxxxx
+host: 192.168.1.1
+    port: 1414
+    queuesMonitored: Q*
+    #customEventQueues:
+    #keystore:
+    #keystorePassword:
+    #cipherSuite: TLS_RSA_WITH_AES_256_CBC_SHA256
+ 
+    ## Data collector properties:
+    otel.poll.interval: 25
+    otel.callback.interval: 30
+    #otel.backend.url: http://localhost:4318
+    otel.transport: prometheus+http
+    prometheus.port: 16543
+```
+
+There are many backend applications that can accept OpenTelemetry data, one of the more commonly used is OpenTelemetry Collector. there are many distributions of OpenTelemetry Collector, I am using [opentelemetry-collector-contrib](https://github.com/open-telemetry/opentelemetry-collector-contrib/) here. use the OpenTelemetry Collector receives metrics from IBM MQ, which can be processed and sent to the next level of the OpenTelemetry Collector backend. I have an example here of sending to the ClickHouse database using the following configuration:
+
+```script
+receivers:
+  otlp:
+    protocols:
+      grpc:
+      http:
+        cors:
+          allowed_origins:
+            - "http://*"
+            - "https://*"
+ 
+exporters:
+  debug:
+    verbosity: detailed
+  clickhouse:
+    endpoint: tcp://127.0.0.1:9000?dial_timeout=10s
+    username: default
+    password: clickme
+    database: default
+    async_insert: true
+    ttl: 72h
+    compress: lz4
+    create_schema: true
+    logs_table_name: otel_logs
+    traces_table_name: otel_traces
+    timeout: 5s
+    metrics_tables:
+      gauge:
+        name: "otel_metrics_gauge"
+      sum:
+        name: "otel_metrics_sum"
+      summary:
+        name: "otel_metrics_summary"
+      histogram:
+        name: "otel_metrics_histogram"
+      exponential_histogram:
+        name: "otel_metrics_exp_histogram"
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 30s
+      max_elapsed_time: 300s
+ 
+processors:
+  batch:
+ 
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug,clickhouse]
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug,clickhouse]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug,clickhouse]
+```
+
+After starting the OJR IBM MQ Agent, we see that the data has been sent to the ClickHouse database. This can be viewed using the following command:
+
+```script
+MYPC. :) select TimeUnix,MetricName,Attributes,Value from otel_metrics_sum limit 50
+ 
+SELECT
+    TimeUnix,
+    MetricName,
+    Attributes,
+    Value
+FROM otel_metrics_sum
+LIMIT 50
+ 
+Query id: 9dd51d48-ed9e-497b-9609-a00368ba3830
+ 
+    ┌──────────────────────TimeUnix─┬─MetricName─────────────────────┬─Attributes──────────────┬─Value─┐
+ 1. │ 2024-12-31 00:13:24.104000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     1 │
+ 2. │ 2024-12-31 00:13:55.082000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     1 │
+ 3. │ 2024-12-31 00:14:25.882000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     1 │
+ 4. │ 2024-12-31 00:14:56.757000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     1 │
+ 5. │ 2024-12-31 00:15:27.645000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     1 │
+ 6. │ 2024-12-31 00:15:58.517000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     1 │
+ 7. │ 2024-12-31 00:16:29.423000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     1 │
+ 8. │ 2024-12-31 00:17:00.313000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     1 │
+ 9. │ 2024-12-31 00:17:30.313000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     1 │
+10. │ 2024-12-31 00:18:01.632000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     1 │
+11. │ 2024-12-31 00:18:32.505000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     2 │
+12. │ 2024-12-31 00:19:03.395000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     2 │
+13. │ 2024-12-31 00:19:34.318000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     2 │
+14. │ 2024-12-31 00:20:05.109000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     2 │
+15. │ 2024-12-31 00:20:35.970000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     2 │
+16. │ 2024-12-31 00:21:06.796000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     2 │
+17. │ 2024-12-31 00:21:37.707000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     2 │
+18. │ 2024-12-31 00:22:08.588000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     2 │
+19. │ 2024-12-31 00:22:38.587000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     2 │
+20. │ 2024-12-31 00:23:09.647000000 │ ibmmq.channel.buffers.received │ {'channel':'TO.SATURN'} │     3 │
+… …
+```
+
+
+## Postscript
+
+Through the introduction of this article can be seen, the use of OJR IBM MQ Agent to enhance the observability of IBM MQ is a relatively easy thing. OJR IBM MQ Agent is still in the process of improvement, if you find a variety of problems or need to improve the place, you can open a Ticket to the author.
