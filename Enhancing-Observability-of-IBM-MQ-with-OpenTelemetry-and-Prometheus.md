@@ -13,7 +13,96 @@ IBM MQ Java applications have two ways of connecting IBM MQ Managers, one called
 - The MQ Java Client method connects through a server connection channel defined on the Server side, and the Server side needs to start a listening program. The MQ Java Client method is used to connect when the Java client program and the server are not on the same machine, and there is no need to install the MQ Client or the Server.
 
 If you use the MQ Java Binding method, you need to configure the following environment variables to specify the location of the JNI shared libraries (e.g. libmqjbnd.so), for example:
-`export LD_LIBRARY_PATH=/opt/mqm/java/lib64`
+
+```script
+export LD_LIBRARY_PATH=/opt/mqm/java/lib64
+```
+
 Refer to the IBM MQ documentation for details on setting up security.
 
 
+## Installation and Configuration
+
+The following briefly describes the steps to make IBM MQ support Prometheus or OpenTelemetry via OJR.
+Then you have to download the IBM MQ Agent for OJR. e.g. Use the following command to download the IBM MQ Agent provided with OJR release v0.6.1:
+
+```script
+wget https://github.com/liurui-software/ojr/releases/download/v0.6.1/ojr-ibmmq-0.1.2.tar
+```
+
+Expand the Agent using the following command:
+
+```script
+tar vxf ojr-ibmmq-0.1.2.tar
+cd ojr-ibmmq-0.1.2
+```
+
+The next step is to configure the IBM MQ connection. Let's assume that the user has two IBM MQ managers, one called VENUS and one called SATURN. We use local-binding to connect to VENUS and Java Client to connect to SATURN. Here is an example of the configuration file config/config.yaml:
+
+```script
+instances:
+  - queueManager: VENUS
+    isLocal: true
+    queuesMonitored: Q*
+ 
+    ## Data collector properties:
+    otel.poll.interval: 25
+    otel.callback.interval: 30
+    #otel.backend.url: http://localhost:4318
+    otel.transport: prometheus
+    prometheus.port: 16543
+ 
+  - queueManager: SATURN
+    isLocal: false
+    #user: liurui
+#password: xxxxxxxx
+host: 192.168.1.1
+    port: 1414
+    queuesMonitored: Q*
+    #customEventQueues:
+    #keystore:
+    #keystorePassword:
+    #cipherSuite: TLS_RSA_WITH_AES_256_CBC_SHA256
+ 
+    ## Data collector properties:
+    otel.poll.interval: 25
+    otel.callback.interval: 30
+    #otel.backend.url: http://localhost:4318
+    otel.transport: prometheus
+    prometheus.port: 16543
+```
+
+As you can see from this configuration file, we have filtered the monitored queues (using the filter pattern string “Q*” for the “queuesMonitored” value). This is because IBM MQ has a lot of internal queues whose status is generally not of concern to the user. Please refer to the IBM MQ documentation for information on how to write filter pattern strings. Another point is that the “otel.transport” value is only set to “prometheus”. so only the Prometheus endpoint is presented and no OpenTelemetry data is sent out.
+
+Now it's time to start the OJR MQ Agent. If you use synchronization, you can use the following command:
+
+```script
+./bin/ojr-ibmmq
+```
+
+So we can see log message similar to the following:
+
+```script
+Dec 31, 2024 1:02:19 PM com.ojr.core.BasicDcAgent start
+INFO: DC No.1 is collecting data...
+Dec 31, 2024 1:02:19 PM com.ojr.core.BasicDcAgent start
+INFO: DC No.2 is collecting data...
+Dec 31, 2024 1:02:20 PM com.ojr.ibmmq.MQDc collectData
+INFO: Start to collect metrics
+Dec 31, 2024 1:02:20 PM com.ojr.ibmmq.mqclient.MQClient connect
+INFO: Connecting to VENUS in local binding mode...
+Dec 31, 2024 1:02:20 PM com.ojr.ibmmq.MQDc collectData
+INFO: Start to collect metrics
+Dec 31, 2024 1:02:20 PM com.ojr.ibmmq.mqclient.MQClient connect
+INFO: Connecting to SATURN in client mode...
+Dec 31, 2024 1:02:21 PM com.ojr.core.metric.RawMetric$DataPoint setValue
+INFO: New metric value: ibmmq.qmgr.metadata/default=1
+Dec 31, 2024 1:02:21 PM com.ojr.core.metric.RawMetric$DataPoint setValue
+INFO: New metric value: ibmmq.qmgr.cmd.level/default=941
+Dec 31, 2024 1:02:21 PM com.ojr.core.metric.RawMetric$DataPoint setValue
+INFO: New metric value: ibmmq.qmgr.max.handles/default=256
+Dec 31, 2024 1:02:21 PM com.ojr.core.metric.RawMetric$DataPoint setValue
+INFO: New metric value: ibmmq.qmgr.metadata/default=1
+… …
+
+```
