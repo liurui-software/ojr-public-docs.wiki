@@ -162,6 +162,10 @@ The Grafana Dashboard can be configured by referring to the following example:
 
 - [Grafana dashboard configuration](https://github.com/liurui-software/ojr-public-docs/blob/main/ojr-ibmmq/ibmmq-grafana-dashboard-202401231.json?raw=true)
 
+Here is a video showing the Grafana dashboard for IBM MQ：
+
+- [Grafana dashboard video](https://github.com/liurui-software/doc-resources/blob/main/ojr-ibmmq/Ojr-Ibmmq-20241230.mp4?raw=true)
+
 
 ## Supporting OpenTelemetry
 
